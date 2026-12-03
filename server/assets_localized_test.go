@@ -1,0 +1,95 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// TestAssetErrorConstantsLocalized pins that every user-facing writeErr literal
+// in task_assets.go and assets.go is English (no Hangul, no Chinese Han). If
+// anyone reverts one to Korean or Chinese, this fails.
+func TestAssetErrorConstantsLocalized(t *testing.T) {
+	cases := map[string]string{
+		"errTaskAssetRequestTooLarge": errTaskAssetRequestTooLarge,
+		"errTaskAssetScopeConflict":   errTaskAssetScopeConflict,
+		"errCompanyRequestTooLarge":   errCompanyRequestTooLarge,
+		"errCompanyNameConflict":      errCompanyNameConflict,
+	}
+	for label, msg := range cases {
+		assertEnglishError(t, label, msg)
+	}
+}
+
+// TestTaskAssetProvenanceLocalized pins the asset-provenance summary labels that
+// get stored in task_asset_links.source_summary and rendered verbatim on the task
+// detail sessions/assets tabs. Reverting either to Korean or Chinese fails here.
+// The manual variant lives in the db package (db.manualTaskScopeSummary) and is
+// pinned there.
+func TestTaskAssetProvenanceLocalized(t *testing.T) {
+	cases := map[string]string{
+		"taskAssetSourceAPISummary":  taskAssetSourceAPISummary,
+		"taskAssetSourceTaskSummary": taskAssetSourceTaskSummary,
+	}
+	for label, msg := range cases {
+		assertEnglishError(t, label, msg)
+	}
+}
+
+// TestAssetResponsesEnglish drives the request validators that return before
+// any database access and confirms the English catalog value actually lands in
+// the HTTP body (writeErr → trMsg). The scope/asset_ids conflict guard returns
+// before s.m.Assets() is read, MaxBytesReader trips mid-decode, and
+// decodeCompanyMutationRequest works on the body alone, so a Manager holding
+// only the task map reaches every path.
+func TestAssetResponsesEnglish(t *testing.T) {
+	s := &Server{m: &Manager{tasks: map[string]*Task{"1": {ID: "1"}}}}
+
+	// attachTaskAssets — scope and asset_ids may not be submitted together.
+	conflictReq := httptest.NewRequest(http.MethodPost, "/api/tasks/1/assets",
+		strings.NewReader(`{"scope":["example.com"],"asset_ids":[1]}`))
+	conflictReq.SetPathValue("id", "1")
+	rec := httptest.NewRecorder()
+	s.attachTaskAssets(rec, conflictReq)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("scope+asset_ids status=%d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+	got := decodeErrorField(t, rec.Body.Bytes())
+	if want := "scope and asset_ids cannot be submitted at the same time"; got != want {
+		t.Fatalf("scope-conflict message = %q, want %q", got, want)
+	}
+	assertEnglishError(t, "scope-conflict", got)
+
+	// attachTaskAssets — an oversized body trips MaxBytesReader during decode.
+	bigReq := httptest.NewRequest(http.MethodPost, "/api/tasks/1/assets",
+		strings.NewReader(`{"source_summary":"`+strings.Repeat("a", maxTaskAssetRequestBytes+1)+`"}`))
+	bigReq.SetPathValue("id", "1")
+	rec = httptest.NewRecorder()
+	s.attachTaskAssets(rec, bigReq)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("task asset too-large status=%d, want 413 (body %s)", rec.Code, rec.Body.String())
+	}
+	got = decodeErrorField(t, rec.Body.Bytes())
+	if want := "The request body is too large"; got != want {
+		t.Fatalf("task-asset-too-large message = %q, want %q", got, want)
+	}
+	assertEnglishError(t, "task-asset-too-large", got)
+
+	// decodeCompanyMutationRequest — a body-only helper, no DB or Server state.
+	compReq := httptest.NewRequest(http.MethodPost, "/api/companies",
+		strings.NewReader(`{"name":"`+strings.Repeat("a", maxCompanyMutationBodyBytes+1)+`"}`))
+	rec = httptest.NewRecorder()
+	var dst map[string]any
+	if ok := decodeCompanyMutationRequest(rec, compReq, &dst); ok {
+		t.Fatalf("company too-large body should not decode (status=%d)", rec.Code)
+	}
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("company too-large status=%d, want 413 (body %s)", rec.Code, rec.Body.String())
+	}
+	got = decodeErrorField(t, rec.Body.Bytes())
+	if want := "The request body is too large"; got != want {
+		t.Fatalf("company-too-large message = %q, want %q", got, want)
+	}
+	assertEnglishError(t, "company-too-large", got)
+}

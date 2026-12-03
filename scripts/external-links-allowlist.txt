@@ -1,0 +1,21 @@
+# The "known DOWN" allowlist read by check-external-links.py.
+#
+# A URL listed here that shows up DOWN in the liveness check is classified
+# ALLOWED instead, so it never trips the --strict exit code. Only dead links
+# inherited from content we do not own and cannot fix belong here (if a link
+# our own repository curated breaks, fix it — do not allowlist it).
+# When adding an entry, always leave a comment saying WHY it cannot be fixed.
+#
+# Format: one URL per line. `#` starts a comment; blank and comment-only lines
+# are ignored.
+
+# The upstream (Autumn-27/ARTEX) repository, online demo, and norma SDK repository
+# are publicly inaccessible (404), checked 2026-10. The URLs below are upstream
+# assets this fork points to as its basis and for credit. AGPL-3.0 attribution must
+# be kept, so the links themselves are not removed; the curated
+# docs (README, CONTRIBUTING, MAINTAINING, SECURITY, docs/defense) annotate each
+# link with "(currently unreachable, checked 2026-10)". They are upstream-owned
+# assets we cannot revive, so they stay on the allowlist.
+https://artex-demo.vercel.app/
+https://github.com/Autumn-27/ARTEX
+https://github.com/Autumn-27/norma

@@ -1,0 +1,66 @@
+name: web
+# Runs the web/ static-export build on every push and PR to catch frontend
+# regressions before merge. The release workflow (release.yml) only builds web
+# on tags (v*) and this fork has never pushed a tag, so verifying day-to-day
+# web changes (TypeScript, React, i18n, next-intl) is this workflow's job.
+# Go-side build and tests belong to ci.yml, so this only runs when web/
+# changes (paths filter).
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "web/**"
+      - ".github/workflows/web.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  # The static-export build is a merge gate. `NEXT_EXPORT=1 next build` runs
+  # the full TypeScript type check as well (next.config does not set
+  # typescript.ignoreBuildErrors), so type errors or export failures stop
+  # this job red and block the merge.
+  #
+  # biome lint is also a merge gate. After clearing the inherited lint debt
+  # (G7) to zero (8 -> 0 errors: 6 a11y in the skills tree, 1 package.json
+  # formatter, 1 logo.svg noSvgWithoutTitle), the informational step was
+  # promoted to a gate. `npm run check` (biome check) failing stops this job
+  # and prevents the cleaned state from regressing. Warnings and info do not
+  # affect the exit code (biome is only non-zero at error level).
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci
+        run: npm ci
+      - name: Unit tests (merge gate · vitest)
+        # Catches pure-logic regressions (getInitials/formatCurrency, i18n
+        # config, statusMeta) and i18n key-consistency drift before merge.
+        run: npm run test -- --run
+      - name: i18n locale key parity (merge gate · 5 locales must match the ko baseline)
+        # Verifies the en/zh/es/ja key sets are exactly equal to ko.json's
+        # (both missing and extra keys fail).
+        run: npm run check:i18n
+      - name: build:static (merge gate · includes type check)
+        run: npm run build:static
+      - name: UI Han leak guard (merge gate · zero Chinese in out HTML)
+        # This fork's core achievement is "no Chinese in user-visible UI".
+        # Blocks contributors hardcoding Chinese or missing a translation
+        # before merge. The script locates web/out from the git root itself,
+        # so the working directory does not matter.
+        run: python3 -I ../scripts/check-web-cjk.py
+      - name: biome check (merge gate · keep lint/format/a11y errors at zero)
+        if: always()
+        run: npm run check

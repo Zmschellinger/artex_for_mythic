@@ -1,0 +1,26 @@
+{
+  "_comment": "Copy this file to config.json (or point ARTEX_CONFIG at another path). It holds only two entries: database and skill_dir. Everything else — LLM and the rest — lives in environment variables or in-app settings, not in this file.",
+
+  "_comment_database": "PostgreSQL connection. Priority: environment variable ARTEX_PG_DSN > the database block in this file. Choose one of two styles: (A) fill in the individual fields below, or (B) put a single full connection string in database.dsn.",
+  "database": {
+    "host": "127.0.0.1",
+    "port": 5433,
+    "user": "artex",
+    "password": "",
+    "dbname": "artex",
+    "sslmode": "disable"
+  },
+
+  "_comment_database_dsn": "Style (B): remove the database block above and write a full DSN instead. When dsn is non-empty the individual fields are ignored.",
+  "_example_database_dsn": {
+    "database": {
+      "dsn": "postgres://user:pass@db.example.com:5432/artex?sslmode=require"
+    }
+  },
+
+  "_comment_skill_dir": "Skill root directory (each subdirectory is one skill and contains a SKILL.md). Priority: environment variable ARTEX_SKILL_DIR > this field > default (skills/ next to the executable). Leave empty or remove the field to use the default. Relative paths resolve against the current working directory.",
+  "skill_dir": "/opt/artex/skills",
+
+  "_comment_language": "Default language for user-visible output (one of en/ko/zh/es/ja). Agent-generated reports, summaries, conversation replies, and backend messages follow it. Priority: environment variable ARTEX_LANG > this field > default (en). At runtime the value chosen in the settings screen overrides this default. Leave empty or remove the field to use the default (en).",
+  "language": "en"
+}

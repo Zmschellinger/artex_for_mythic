@@ -1,0 +1,43 @@
+# Files still containing non-Latin text, as path<TAB>allowed-count.
+# Ratchet: entries only leave; counts only shrink; no new paths.
+#
+# These 7 entries are PERMANENT exceptions — functional data, not prose.
+# Each contains characters that are load-bearing at runtime and cannot
+# be translated without breaking behavior. Do not remove entries; do not
+# add new ones without a documented reason matching the rigor below.
+
+# Chinese provider quota-exhaustion markers (insufficient-balance and similar
+# phrases) matched against real error bodies from DeepSeek and other Chinese
+# LLM providers; translating these would break quota failover detection.
+# See agent/provider.go IsQuotaExhaustedMessage.
+agent/provider.go	15
+
+# Chinese ICP-filing (bei'an) regex — matches real Chinese ICP filing numbers
+# in company scope text; the literal characters are the functional pattern.
+# See db/company_scope.go.
+db/company_scope.go	7
+
+# Korean and Chinese intent/hint input-parsing aliases accepted by
+# fallbackCommand alongside the English "intent"/"hint" prefixes —
+# translating these would remove accepted user input.
+# See server/server.go fallbackCommand.
+server/server.go	28
+
+# Recorded validation evidence from 2026-09-10 — a verbatim data artifact
+# holding quoted model output including Chinese text; translating would
+# falsify the record. See sidequestion/VALIDATION.md.
+sidequestion/validation-2026-09-10.json	862
+
+# Chinese regex tokens in the A2 grep pattern that match real target-site
+# responses (not-logged-in / unauthorized etc. in authentication probes);
+# these are the functional match set. See skills/api-recon/reference.md section E.
+skills/api-recon/reference.md	19
+
+# Chinese NEGATIVE_RE patterns matching target-site authentication text
+# (not-logged-in / unauthorized / authorized); functional detection, not
+# display. See skills/api-recon/scripts/preload.js.
+skills/api-recon/scripts/preload.js	8
+
+# NUL-separated graph edge key separators and CJK node labels in the
+# exploration graph — data structure identifiers, not translatable text.
+web/src/components/exploration-graph.tsx	14

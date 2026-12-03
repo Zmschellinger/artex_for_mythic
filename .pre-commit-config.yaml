@@ -1,0 +1,52 @@
+# pre-commit example config (official docs: https://pre-commit.com)
+#
+# Runs the repo CI's two deterministic merge gates at local commit time so
+# broken changes are caught before the push. If any hook's assertions fail it
+# exits non-zero and the commit stops.
+#
+# 1) detections — only on commits that change the detection rules
+#    (detections/), the upstream sources those rules pin, or the defense
+#    guide's inline Sigma template (docs/defense.md): runs the
+#    runner (detections/tests/run-all.sh) that executes all eight detection
+#    tests and three gates at once. Passes the same rule/source scope as CI
+#    (.github/workflows/detections.yml) first, catching changes that edit
+#    rules without updating tests/layers, or edit the defense template
+#    without updating what the guide asserts. Requires Docker (each test
+#    runs isolated in a container; nothing is installed on the runner).
+# 2) docs — checks that repository-internal links, images, and anchor
+#    (#heading) references in tracked markdown point to real targets
+#    (scripts/check-doc-links.py). The same check as CI
+#    (.github/workflows/docs.yml); to match its behavior of running on every
+#    change without a paths filter, the file scope is not narrowed here
+#    either (always_run). Links break not only when editing .md files but
+#    also when deleting or moving the files they point at (images, LICENSE,
+#    etc.). Uses only the Python standard library and no network, finishing
+#    in tens of milliseconds without Docker.
+#
+# Install:      pip install pre-commit && pre-commit install
+# Manual run:   pre-commit run detections --all-files
+#               pre-commit run docs --all-files
+#
+# This is a minimal example with just the two hooks. To also run Go and web
+# lint, add your own hooks below.
+repos:
+  - repo: local
+    hooks:
+      - id: detections
+        name: Detection rule tests x8 (Sigma, Suricata, ATT&CK, indicators, MISP)
+        entry: detections/tests/run-all.sh
+        language: script
+        pass_filenames: false
+        files: '^(detections/|enrich/enrich\.go|selfupdate/(github|stage)\.go|guard/guard\.go|db/db\.go|db/schema\.sql|cmd/artex/main\.go|traffic/traffic\.go|docs/defense\.md)'
+      - id: docs
+        name: Doc internal link, image, and anchor (#heading) integrity check
+        entry: python3 -I scripts/check-doc-links.py
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: english-only
+        name: Repo English-only ratchet (no new non-Latin text; allowlist only shrinks)
+        entry: python3 -I scripts/check-repo-english.py
+        language: system
+        pass_filenames: false
+        always_run: true

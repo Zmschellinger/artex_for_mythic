@@ -1,0 +1,98 @@
+name: ci
+# Runs build, static analysis, and tests on every push and PR to catch
+# regressions from the localization work before merge. The release workflow
+# (release.yml) only runs on tags (v*) and only builds and publishes, so
+# verifying day-to-day changes is this workflow's job.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # English-only ratchet: no tracked file outside the allowlist may contain
+  # non-Latin text, and the allowlist baseline may only shrink. Cheap and
+  # parallel with the build/test jobs; a language regression fails here
+  # without waiting for them.
+  english-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2  # the gate compares the allowlist against HEAD~ for growth
+      - name: repo English-only gate
+        run: python3 -I scripts/check-repo-english.py
+      - name: english-only gate self-tests
+        run: python3 -m pytest scripts/test_check_repo_english.py -q
+
+  # Build, static analysis, and tests without a database. This reproduces the
+  # environment a contributor gets after cloning the repo and running
+  # `go test ./...` without PostgreSQL. Integration tests that need a database
+  # skip themselves with t.Skipf here (skips count as passes), so the build,
+  # go vet, and all DB-free unit tests must be green. This combination alone
+  # catches cross-package regressions (e.g. changing a message in one package
+  # breaks another package's test assertion) before merge.
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - name: go build
+        run: go build ./...
+      - name: go vet
+        run: go vet ./...
+      - name: go test (no DB — integration tests skip)
+        run: go test ./... -count=1
+
+  # DB integration tests that need a real PostgreSQL (notifications, evidence
+  # storage, usage metering, etc.). Forces the paths the go job above skips
+  # (notification channel validation, evidence storage, llm_usage metering,
+  # etc.) against a real database, so regressions that only show up on DB
+  # integration paths are caught before merge.
+  #
+  # The upstream test harness shares one database across all packages,
+  # creates tables once and reuses them, and implicitly depends on package
+  # execution order and accumulated data — funneling everything into one
+  # database breaks in different ways (accumulated-data contamination,
+  # connection-teardown races, cross-package schema dependencies on reset).
+  # So each package gets its own PostgreSQL service and runs isolated as
+  # "empty database + single package". Each package runs as an independent
+  # matrix job that never touches another's data, connections, or schema,
+  # structurally removing those collisions. db.Open auto-migrates the schema,
+  # and tables db.Open does not create (like llm_usage) are ensured by each
+  # test itself via EnsureLLMUsageTable.
+  go-db:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [agent, config, db, evidence, llmrec, server]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: artex
+          POSTGRES_PASSWORD: artex
+          POSTGRES_DB: artex
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U artex -d artex"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - name: go test (DB integration · ${{ matrix.pkg }} package isolated)
+        env:
+          ARTEX_PG_DSN: postgres://artex:artex@localhost:5432/artex?sslmode=disable
+        run: go test ./${{ matrix.pkg }}/ -count=1

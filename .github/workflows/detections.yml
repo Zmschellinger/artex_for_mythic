@@ -1,0 +1,101 @@
+name: detections
+# On every push/PR that changes detection rules (Sigma, Suricata, ATT&CK
+# layers), reproduction tests verify that the rules actually fire, convert to
+# several SIEM backends, keep coverage layers in sync with the rules, keep
+# indicators aligned with their upstream sources, and pass the full SigmaHQ
+# convention validation. Changes that edit rules without updating the tests
+# or layers show up red here. This workflow is what actually enforces the
+# "eight tests mechanically enforce the contribution contract" promise made
+# in CONTRIBUTING.md and detections/tests/README.md as a merge gate. Go
+# build/static analysis/tests belong to ci.yml. In addition to the eight
+# tests, three non-rule gates run at the same merge gate: the test-harness
+# registry sync check, the self-test of the host triage tool
+# (detections/triage/artex_host_triage.py), and the consistency check for the
+# inline Sigma correlation template embedded as prose in the defense guide
+# (docs/defense.md). All three are separate from the eight rule tests
+# and run-all.sh runs them the same way. The third gate reproduces the facts
+# the template asserts in the defense guide (passing `sigma check`,
+# splunk/eql/loki conversion, no lucene/kusto correlation support, identical
+# when upstream sigma-cli or a backend changes.
+#
+# The eight tests need only Docker (included on ubuntu-latest runners). The
+# runner pulls the sigma-cli, scapy, suricata, and python images and runs
+# them isolated in containers, so nothing is installed on the runner itself,
+# and the rule tree and the source files the indicators pin are mounted
+# read-only — nothing is written to the repo. This runs not only when
+# detections/ changes but also when the source files the indicator tests pin
+# change: the User-Agent, marker, and destructive-command tokens in enrich,
+# selfupdate, guard, and db; the default listen/proxy ports in
+# cmd/artex/main.go; the MITM CA certificate filename in traffic/traffic.go;
+# and the exploration-graph schema fingerprint in db/schema.sql. This catches
+# source changes that alter an indicator and quietly stale the rule and
+# indicator lists at the merge gate. Public Docker images are pulled without
+# authentication, so Docker Hub pull rate limits can occasionally hit;
+# re-running the job resolves it.
+on:
+  push:
+    paths:
+      - "detections/**"
+      - "enrich/enrich.go"
+      - "selfupdate/github.go"
+      - "selfupdate/stage.go"
+      - "guard/guard.go"
+      - "db/db.go"
+      - "db/schema.sql"
+      - "cmd/artex/main.go"
+      - "traffic/traffic.go"
+      # The file the third gate (defense-template consistency check) reads.
+      # Changing this template requires revalidation, so it is a trigger.
+      - "docs/defense.md"
+      - ".github/workflows/detections.yml"
+  pull_request:
+    paths:
+      - "detections/**"
+      - "enrich/enrich.go"
+      - "selfupdate/github.go"
+      - "selfupdate/stage.go"
+      - "guard/guard.go"
+      - "db/db.go"
+      - "db/schema.sql"
+      - "cmd/artex/main.go"
+      - "traffic/traffic.go"
+      - "docs/defense.md"
+      - ".github/workflows/detections.yml"
+
+permissions:
+  contents: read
+
+# Cancel earlier runs when a new push lands on the same branch so needless
+# executions do not pile up during frequent pushes.
+concurrency:
+  group: detections-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detections:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test harness registry sync check (run-all.sh vs CI vs directories)
+        run: detections/tests/check-harness-sync.sh
+      - name: Host triage tool self-test (artex_host_triage.py --self-test · non-rule gate)
+        run: detections/tests/triage-selftest.sh
+      - name: Defense-guide inline Sigma template consistency (sigma check, conversion matrix, lucene/kusto rejection · non-rule gate)
+        run: detections/tests/check-defense-template.sh
+      - name: Sigma rule reproduction tests (sigma check + backend conversion + indicator preservation)
+        run: detections/tests/sigma/run.sh
+      - name: Sigma live event-matching tests (atomic and correlation rules fire on malicious samples/timelines, stay silent on benign)
+        run: detections/tests/sigma_match/run.sh
+      - name: Sigma SigmaHQ convention lint (full validator set + documented criteria)
+        run: detections/tests/sigma_lint/run.sh
+      - name: Sigma backend portability tests (correlation rules convert across multiple backends)
+        run: detections/tests/sigma_backends/run.sh
+      - name: Suricata rule reproduction tests (synthetic pcap -> suricata -r -> assert alert counts)
+        run: detections/tests/suricata/run.sh
+      - name: ATT&CK layer vs rule consistency tests
+        run: detections/tests/attack/run.sh
+      - name: Detection indicator vs upstream source equality tests (upstream re-sync drift guard)
+        run: detections/tests/indicators/run.sh
+      - name: Indicator MISP export vs CSV sync tests (pymisp validates MISP format)
+        run: detections/tests/misp/run.sh

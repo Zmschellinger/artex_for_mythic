@@ -1,0 +1,38 @@
+name: docs
+# Checks on every push and PR that internal links and image references in
+# tracked markdown docs point to files that exist, and that anchor links
+# (#heading) point to headings that actually exist in the target document, so
+# broken links, images, and anchors cannot merge. Link targets can live
+# anywhere in the repo (e.g. ../LICENSE, screenshots/en/*.png), so this runs
+# on every change without a paths filter. External URLs (http/https/mailto)
+# are not checked — they depend on the network and would be flaky;
+# scripts/check-doc-links.py only looks at internal references. It uses only
+# the Python standard library and touches no network, so it finishes
+# deterministically and never flickers due to Docker Hub rate limits or
+# similar external factors. Go build/static analysis/tests belong to ci.yml,
+# detection-rule reproduction to detections.yml, and the web UI build to
+# web.yml.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Cancel earlier runs when a new push lands on the same branch so needless
+# executions do not pile up.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # python3 is preinstalled on ubuntu-latest runners and the script uses
+      # only the standard library, so no install step is needed. Run with -I
+      # to isolate from user site-packages and environment.
+      - name: Doc internal link, image, and anchor integrity check
+        run: python3 -I scripts/check-doc-links.py

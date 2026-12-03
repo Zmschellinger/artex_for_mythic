@@ -1,0 +1,3 @@
+# Default review ownership for the fork: the maintainer reviews everything,
+# which keeps the english-only gate and CI from being rewritten unreviewed.
+* @jiwoochris

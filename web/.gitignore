@@ -1,0 +1,43 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+*.sh
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env*.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# i18n — generated artifacts. zh.json/ko.json are committed, but the per-key source
+# (file:line) index is large and its line numbers shift on every source edit, so the
+# diff would churn and it is excluded. Regenerate anytime with
+# `npm run extract:i18n` (used for B2 wiring and B3 translation).
+/messages/zh.sources.json

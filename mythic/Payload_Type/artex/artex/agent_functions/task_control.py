@@ -2,6 +2,7 @@
 
 from mythic_container.MythicCommandBase import (
     CommandParameter,
+    ParameterGroupInfo,
     ParameterType,
     PTTaskCreateTaskingMessageResponse,
 )
@@ -20,7 +21,7 @@ class TaskControlArguments(ArtexArguments):
                 choices=["pause", "resume"],
                 description="Control action to apply to the task.",
                 default_value="pause",
-                required=True,
+                parameter_group_info=[ParameterGroupInfo(required=True)],
             ),
         ]
 

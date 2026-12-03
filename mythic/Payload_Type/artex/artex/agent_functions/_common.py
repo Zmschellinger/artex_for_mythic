@@ -10,6 +10,7 @@ from typing import Any, Iterable
 from mythic_container.MythicCommandBase import (
     CommandBase,
     CommandParameter,
+    ParameterGroupInfo,
     ParameterType,
     TaskArguments,
 )
@@ -180,7 +181,7 @@ def string_arg(name: str, description: str, default: str = "",
         type=ParameterType.String,
         description=description,
         default_value=default,
-        required=required,
+        parameter_group_info=[ParameterGroupInfo(required=required)],
     )
 
 
@@ -191,7 +192,7 @@ def number_arg(name: str, description: str, default: int = 0,
         type=ParameterType.Number,
         description=description,
         default_value=default,
-        required=required,
+        parameter_group_info=[ParameterGroupInfo(required=required)],
     )
 
 
@@ -202,5 +203,5 @@ def bool_arg(name: str, description: str, default: bool = False,
         type=ParameterType.Boolean,
         description=description,
         default_value=default,
-        required=required,
+        parameter_group_info=[ParameterGroupInfo(required=required)],
     )
